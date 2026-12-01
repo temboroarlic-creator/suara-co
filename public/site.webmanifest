@@ -1,0 +1,17 @@
+{
+  "name": "FOUR VOICE AI — AI Meeting Room",
+  "short_name": "FOUR VOICE",
+  "description": "Ruang rapat suara dengan empat persona AI open-source.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d1421",
+  "theme_color": "#0d1421",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

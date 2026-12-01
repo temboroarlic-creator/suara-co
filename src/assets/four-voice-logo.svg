@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 116" role="img" aria-labelledby="title desc">
+<title id="title">FOUR VOICE AI</title><desc id="desc">FOUR VOICE AI sound wave logo</desc>
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8ef2df"/><stop offset=".52" stop-color="#53c8d7"/><stop offset="1" stop-color="#9d8cff"/></linearGradient>
+<linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#203d54"/><stop offset="1" stop-color="#142438"/></linearGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<g transform="translate(4 4)"><rect width="108" height="108" rx="30" fill="url(#p)" stroke="#4b7187" stroke-opacity=".6"/>
+<circle cx="54" cy="54" r="38" fill="none" stroke="#80e1d1" stroke-opacity=".18" stroke-width="1.5"/>
+<path d="M22 54c8-16 15-16 23 0s15 16 23 0 15-16 23 0" fill="none" stroke="url(#g)" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+<g fill="url(#g)"><rect x="29" y="39" width="6" height="30" rx="3" opacity=".85"/><rect x="42" y="29" width="6" height="50" rx="3"/><rect x="55" y="35" width="6" height="38" rx="3" opacity=".92"/><rect x="68" y="43" width="6" height="22" rx="3" opacity=".78"/></g>
+<circle cx="84" cy="25" r="4" fill="#ffb46f"/><circle cx="24" cy="83" r="3" fill="#9d8cff"/></g>
+<g transform="translate(132 24)"><text x="0" y="39" fill="#f1f7ff" font-family="Arial,Helvetica,sans-serif" font-size="35" font-weight="800" letter-spacing="2.5">FOUR <tspan fill="#80e1d1">VOICE</tspan></text>
+<text x="2" y="67" fill="#91a7bd" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="600" letter-spacing="5.1">AI MEETING ROOM</text><path d="M2 80H300" stroke="url(#g)" stroke-width="2" stroke-linecap="round" opacity=".8"/></g></svg>

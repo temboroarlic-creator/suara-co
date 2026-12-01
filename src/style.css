@@ -32,15 +32,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 .app-shell { width: min(1500px, 100%); min-height: 100vh; margin: 0 auto; padding: 0 54px 24px; }
 .topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.brand { display: inline-flex; gap: 12px; align-items: center; text-decoration: none; color: var(--text); }
-.brand-mark { width: 34px; height: 34px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; padding: 5px; border: 1px solid rgba(128, 225, 209, .42); border-radius: 10px; transform: rotate(-5deg); }
-.brand-mark span { display: block; border-radius: 3px; background: var(--cyan); }
-.brand-mark span:nth-child(2) { opacity: .62; }
-.brand-mark span:nth-child(3) { opacity: .76; }
-.brand-mark span:nth-child(4) { opacity: .38; }
-.brand-copy { display: flex; flex-direction: column; gap: 2px; }
-.brand-copy strong { font-family: Manrope, sans-serif; font-size: 13px; letter-spacing: .16em; font-weight: 800; }
-.brand-copy small { color: var(--muted); font: 9px 'DM Mono', monospace; letter-spacing: .19em; }
+.brand { display: inline-flex; align-items: center; text-decoration: none; color: var(--text); min-width: 0; }
+.brand-logo { display: block; width: 218px; max-width: min(42vw, 218px); height: auto; filter: drop-shadow(0 5px 14px rgba(70, 190, 190, .08)); transition: filter .2s, transform .2s; }
+.brand:hover .brand-logo { filter: drop-shadow(0 7px 18px rgba(80, 215, 202, .16)); transform: translateY(-1px); }
 .topbar-right { display: flex; align-items: center; gap: 14px; }
 .privacy-pill { color: #a7b7c9; font: 9px 'DM Mono', monospace; letter-spacing: .13em; padding: 8px 11px; border: 1px solid var(--line); border-radius: 30px; display: inline-flex; align-items: center; gap: 8px; }
 .privacy-pill i, .live-tag i, .transcript-live i { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan-strong); box-shadow: 0 0 10px rgba(66, 205, 184, .8); }
@@ -165,6 +159,9 @@ textarea, input, select { color: var(--text); }
 .transcript-column { position: sticky; top: 22px; min-width: 0; min-height: 700px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 15px; background: rgba(17, 28, 44, .83); overflow: hidden; }
 .transcript-column.is-hidden { display: none; }
 .transcript-header { align-items: center; padding: 21px 20px 17px; border-bottom: 1px solid var(--line); }
+.transcript-tools { display: flex; align-items: center; gap: 12px; }
+.text-action { border: 1px solid rgba(128, 225, 209, .2); border-radius: 7px; padding: 6px 8px; color: #a9c7ca; background: rgba(128, 225, 209, .045); font: 8px 'DM Mono', monospace; cursor: pointer; transition: .2s; white-space: nowrap; }
+.text-action:hover { color: var(--cyan); border-color: rgba(128, 225, 209, .48); background: rgba(128, 225, 209, .09); }
 .transcript-header h2 { font-size: 17px; }
 .transcript-live { display: flex; align-items: center; gap: 7px; color: #71839a; font: 8px 'DM Mono', monospace; letter-spacing: .13em; }
 .transcript-live i { background: #67788d; box-shadow: none; }
@@ -221,7 +218,7 @@ textarea, input, select { color: var(--text); }
   .app-shell { padding: 0 15px 18px; }
   .topbar { height: 68px; }
   .privacy-pill { font-size: 7px; padding: 7px 8px; letter-spacing: .07em; }
-  .brand-mark { width: 30px; height: 30px; }
+  .brand-logo { width: 160px; max-width: 40vw; }
   .brand-copy strong { font-size: 11px; }
   .brand-copy small { font-size: 7px; }
   .topbar-right { gap: 8px; }
@@ -247,5 +244,13 @@ textarea, input, select { color: var(--text); }
   .interrupt-hint { width: 100%; text-align: center; }
   .transcript-column { min-height: 480px; }
   .transcript-list { max-height: 340px; }
+  .transcript-header { padding: 17px 13px 14px; }
+  .transcript-tools { gap: 7px; }
+  .text-action { font-size: 7px; padding: 6px; }
   .footer { flex-direction: column; align-items: flex-start; gap: 7px; font-size: 7px; }
+}
+
+.brand:focus-visible { outline: 2px solid var(--cyan); outline-offset: 5px; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }

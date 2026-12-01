@@ -1,4 +1,5 @@
 import './style.css';
+import brandLogo from './assets/four-voice-logo.svg';
 import { MicVAD } from '@ricky0123/vad-web';
 import * as ort from 'onnxruntime-web/experimental';
 import { configureOrt, loadSupertonic, loadSupertonicWasm, loadVoiceStyle, wavBlob } from './supertonic.js';
@@ -11,6 +12,7 @@ const HF_REV = 'aafc6e32416a594460b32413efc49d7fe4ce6d46';
 const SUPER_TONIC_BASE = `https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/${HF_REV}`;
 const VAD_ASSETS = 'https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/';
 const ORT_ASSETS = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
+const AUDIO_SAMPLE_RATE = 44100;
 
 const AGENTS = [
   {
@@ -55,6 +57,7 @@ const state = {
   ttsBackend: 'unknown',
   voiceStyles: new Map(),
   enginesReady: false,
+  starting: false,
   meetingActive: false,
   loopRunning: false,
   userSpeaking: false,
@@ -77,8 +80,7 @@ app.innerHTML = `
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="FOUR VOICE AI home">
-        <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
-        <span class="brand-copy"><strong>FOUR VOICE</strong><small>AI MEETING ROOM</small></span>
+        <img class="brand-logo" src="${brandLogo}" alt="FOUR VOICE AI — AI Meeting Room" />
       </a>
       <div class="topbar-right">
         <span class="privacy-pill"><i></i> LOCAL AI · NO API KEY</span>
@@ -170,7 +172,13 @@ app.innerHTML = `
       </section>
 
       <aside class="transcript-column" id="transcriptPanel">
-        <div class="transcript-header"><div><span class="step-label">MEETING NOTES</span><h2>Transkrip</h2></div><span class="transcript-live" id="transcriptLive"><i></i> LIVE</span></div>
+        <div class="transcript-header">
+          <div><span class="step-label">MEETING NOTES</span><h2>Transkrip</h2></div>
+          <div class="transcript-tools">
+            <button class="text-action" id="exportTranscript" type="button" title="Unduh catatan rapat">Unduh .txt</button>
+            <span class="transcript-live" id="transcriptLive"><i></i> LIVE</span>
+          </div>
+        </div>
         <div class="transcript-topic"><span>AGENDA</span><p id="agendaText">Apakah kecerdasan buatan akan meningkatkan kualitas pendidikan di masa depan?</p></div>
         <div class="transcript-list" id="transcriptList"><div class="empty-transcript"><div class="empty-icon">⌁</div><strong>Belum ada percakapan</strong><p>Catatan rapat akan muncul di sini saat diskusi dimulai.</p></div></div>
         <div class="transcript-compose">
@@ -199,6 +207,7 @@ const toast = $('#toast');
 
 let toastTimer = null;
 let clockTimer = null;
+let manualPauseTimer = null;
 
 function setStatus(message, mode = 'idle') {
   $('#statusText').textContent = message;
@@ -353,19 +362,28 @@ async function loadLanguageModels() {
 }
 
 async function loadTtsModel() {
-  setProgress('Memuat Supertonic 3…', 3, 'Mesin suara neural multibahasa sedang disiapkan. Ukuran unduhan awal cukup besar.');
+  setProgress('Memuat Supertonic 3…', 3, 'Menyiapkan suara neural multibahasa Indonesia, Arab, dan Inggris.');
   try {
     state.tts = await loadSupertonic(SUPER_TONIC_BASE, (name, current, total) => {
-      setProgress(`Memuat suara · ${name.replaceAll('_', ' ')}…`, 4 + (current / total) * 94, 'Model suara dimuat langsung di browser. Tidak ada audio yang dikirim ke server AI.');
+      setProgress(`Memuat suara · ${name.replaceAll('_', ' ')}…`, 4 + (current / total) * 82, 'Model suara dimuat langsung di browser. Audio tidak dikirim ke server AI.');
     });
     state.ttsBackend = 'webgpu';
+    return;
   } catch (gpuError) {
     console.warn('Supertonic WebGPU tidak tersedia; mencoba WASM.', gpuError);
-    setProgress('GPU tidak tersedia · beralih ke CPU…', 5, 'Mode CPU lebih kompatibel, tetapi sintesis suara dapat lebih lambat.');
+  }
+  try {
+    setProgress('GPU tidak tersedia · beralih ke CPU…', 8, 'Mode CPU/WASM lebih kompatibel, tetapi dapat lebih lambat.');
     state.tts = await loadSupertonicWasm(SUPER_TONIC_BASE, (name, current, total) => {
-      setProgress(`Memuat suara · ${name.replaceAll('_', ' ')}…`, 4 + (current / total) * 94, 'Mode CPU/WASM aktif.');
+      setProgress(`Memuat suara · ${name.replaceAll('_', ' ')}…`, 8 + (current / total) * 78, 'Mode CPU/WASM aktif.');
     });
     state.ttsBackend = 'wasm';
+  } catch (wasmError) {
+    console.warn('Supertonic tidak dapat dimuat. Menggunakan suara bawaan browser sebagai cadangan.', wasmError);
+    state.tts = null;
+    state.ttsBackend = 'browser';
+    setProgress('Suara neural tidak tersedia · memakai suara browser', 86,
+      'Model TTS gagal dimuat pada perangkat ini. Rapat tetap dapat berjalan dengan suara bawaan browser.');
   }
 }
 
@@ -379,16 +397,26 @@ async function loadVoice(agent) {
 
 async function prepareEngines() {
   if (state.enginesReady) return;
-  startButton.disabled = true;
   startButton.classList.add('is-loading');
   setStatus('Mengunduh model AI ke perangkat…', 'loading');
   try {
     await loadLanguageModels();
     await loadTtsModel();
     setProgress('Memeriksa mikrofon…', 98, 'Berikan izin mikrofon agar kamu dapat menyela diskusi dengan suara.');
-    await loadVoice(AGENTS[0]);
+    if (state.tts) {
+      try {
+        await Promise.all(AGENTS.map((agent) => loadVoice(agent)));
+      } catch (voiceError) {
+        console.warn('Voice style tidak lengkap; beralih ke suara browser.', voiceError);
+        state.tts = null;
+        state.ttsBackend = 'browser';
+      }
+    }
     state.enginesReady = true;
-    setProgress('Semua mesin siap.', 100, 'Model tersimpan di cache browser. Sesi berikutnya biasanya lebih cepat.');
+    const ttsNote = state.ttsBackend === 'browser'
+      ? 'Whisper dan Qwen siap. Suara memakai mesin bawaan browser karena model neural tidak tersedia.'
+      : 'Whisper, Qwen, Silero VAD, dan Supertonic siap. Model tersimpan di cache browser.';
+    setProgress('Semua mesin siap.', 100, ttsNote);
     setStatus('Mesin AI siap · Menunggu rapat dimulai', 'ready');
   } catch (error) {
     console.error(error);
@@ -396,7 +424,6 @@ async function prepareEngines() {
     showToast(`Gagal menyiapkan AI: ${error.message}`);
     throw error;
   } finally {
-    startButton.disabled = false;
     startButton.classList.remove('is-loading');
   }
 }
@@ -415,8 +442,15 @@ async function startVad() {
         autoGainControl: true
       }
     }),
+    positiveSpeechThreshold: 0.45,
+    negativeSpeechThreshold: 0.3,
+    redemptionMs: 700,
+    preSpeechPadMs: 500,
+    minSpeechMs: 280,
     onSpeechStart: () => {
       if (!state.meetingActive) return;
+      clearTimeout(manualPauseTimer);
+      manualPauseTimer = null;
       state.userSpeaking = true;
       interruptCurrentSpeech(false);
       setStatus('Mendengarkan suaramu…', 'listening');
@@ -425,6 +459,8 @@ async function startVad() {
     },
     onSpeechEnd: (audio) => {
       if (!state.meetingActive) return;
+      clearTimeout(manualPauseTimer);
+      manualPauseTimer = null;
       state.userSpeaking = false;
       state.transcribing = true;
       $('#interruptButton').classList.remove('is-listening');
@@ -432,6 +468,8 @@ async function startVad() {
       transcribeUserAudio(audio);
     },
     onVADMisfire: () => {
+      clearTimeout(manualPauseTimer);
+      manualPauseTimer = null;
       state.userSpeaking = false;
       $('#interruptButton').classList.remove('is-listening');
     }
@@ -464,13 +502,24 @@ async function transcribeUserAudio(audio) {
 function interruptCurrentSpeech(fromButton = true) {
   state.epoch++;
   state.worker?.postMessage({ type: 'abort' });
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   if (!audioElement.paused) audioElement.pause();
   audioElement.currentTime = 0;
   setSpeaker(null, false);
   if (fromButton) {
     state.userSpeaking = true;
+    clearTimeout(manualPauseTimer);
     setStatus('Diskusi dijeda · Silakan bicara', 'listening');
     updateStage('Silakan masuk ke diskusi', 'AI akan menanggapi setelah kamu selesai berbicara.');
+    manualPauseTimer = setTimeout(() => {
+      manualPauseTimer = null;
+      if (state.meetingActive && state.userSpeaking && !state.transcribing) {
+        state.userSpeaking = false;
+        setStatus('Diskusi berjalan · Mikrofon aktif', 'live');
+        updateStage('Diskusi dilanjutkan', 'Kamu dapat menyela kapan saja.');
+        if (!state.loopRunning) runMeetingLoop();
+      }
+    }, 7000);
   }
 }
 
@@ -527,21 +576,67 @@ function playAudio(blob, epoch) {
   });
 }
 
+function speakWithBrowser(text, agent, epoch) {
+  return new Promise((resolve, reject) => {
+    if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) {
+      reject(new Error('Browser tidak menyediakan mesin suara cadangan.'));
+      return;
+    }
+    if (epoch !== state.epoch || !state.meetingActive) {
+      resolve(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const locale = { id: 'id-ID', ar: 'ar-SA', en: 'en-US' }[state.language] || 'id-ID';
+    utterance.lang = locale;
+    utterance.rate = 1.0;
+    utterance.pitch = ({ raka: 1.02, naya: 1.12, dira: 0.96, salma: 0.9 })[agent.id] || 1;
+    const available = window.speechSynthesis.getVoices();
+    const matching = available.filter((voice) => voice.lang?.toLowerCase().startsWith(locale.slice(0, 2).toLowerCase()));
+    const genderHint = agent.voice.startsWith('F')
+      ? /female|woman|girl|zira|samantha|susan|aria|jenny/i
+      : /male|man|david|mark|guy|alex|daniel/i;
+    utterance.voice = matching.find((voice) => genderHint.test(voice.name)) || matching[0] || null;
+    utterance.onend = () => resolve(true);
+    utterance.onerror = (event) => {
+      if (event.error === 'canceled' || event.error === 'interrupted') resolve(false);
+      else reject(new Error(`Suara browser gagal: ${event.error || 'unknown error'}`));
+    };
+    window.speechSynthesis.speak(utterance);
+  });
+}
+
 async function speakAgent(agent, text, epoch) {
   if (!text || epoch !== state.epoch) return;
   setSpeaker(agent.id, true);
   updateStage(`${agent.name} sedang berbicara`, `${agent.role} · ${agent.description}`);
   setStatus(`${agent.name} berbicara · Kamu bisa menyela`, 'speaking');
+  const spokenText = text.replace(/@(Raka|Naya|Dira|Salma)\b/gi, '$1');
+  let transcriptAdded = false;
   try {
-    const style = await loadVoice(agent);
-    const spokenText = text.replace(/@(Raka|Naya|Dira|Salma)\b/gi, '$1');
-    const result = await state.tts.call(spokenText, LANGUAGES[state.language].tts, style, 6, 1.03, 0.16);
-    if (epoch !== state.epoch || !state.meetingActive) return;
-    const validSamples = Math.min(result.wav.length, Math.floor(state.tts.sampleRate * result.duration[0]));
-    const blob = wavBlob(result.wav.slice(0, validSamples), state.tts.sampleRate);
-    if (epoch !== state.epoch || !state.meetingActive) return;
-    addTranscript(agent.name, text, 'agent');
-    await playAudio(blob, epoch);
+    if (state.tts) {
+      try {
+        const style = await loadVoice(agent);
+        const result = await state.tts.call(spokenText, LANGUAGES[state.language].tts, style, 6, 1.03, 0.16);
+        if (epoch !== state.epoch || !state.meetingActive) return;
+        const validSamples = Math.min(result.wav.length, Math.floor(state.tts.sampleRate * result.duration[0]));
+        const blob = wavBlob(result.wav.slice(0, validSamples), state.tts.sampleRate);
+        if (epoch !== state.epoch || !state.meetingActive) return;
+        addTranscript(agent.name, text, 'agent');
+        transcriptAdded = true;
+        await playAudio(blob, epoch);
+        return;
+      } catch (ttsError) {
+        console.warn('Supertonic gagal pada giliran ini; memakai suara browser.', ttsError);
+        if (epoch !== state.epoch || !state.meetingActive) return;
+        state.tts = null;
+        state.ttsBackend = 'browser';
+        showToast('Suara neural bermasalah. Sementara memakai suara bawaan browser.');
+      }
+    }
+    if (!transcriptAdded) addTranscript(agent.name, text, 'agent');
+    await speakWithBrowser(spokenText, agent, epoch);
   } finally {
     if (epoch === state.epoch) setSpeaker(null, false);
   }
@@ -590,7 +685,30 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function unlockAudioOutput() {
+  if (audioElement.dataset.unlocked === 'true') return;
+  const silentBlob = wavBlob(new Float32Array(2205), AUDIO_SAMPLE_RATE);
+  const silentUrl = URL.createObjectURL(silentBlob);
+  audioElement.muted = true;
+  audioElement.src = silentUrl;
+  try {
+    // Start muted playback inside the user's click gesture to unlock later speech.
+    await audioElement.play();
+    audioElement.pause();
+    audioElement.currentTime = 0;
+    audioElement.dataset.unlocked = 'true';
+  } catch (error) {
+    console.warn('Browser audio unlock did not complete; playback will be attempted later.', error);
+  } finally {
+    audioElement.muted = false;
+    audioElement.removeAttribute('src');
+    audioElement.load();
+    URL.revokeObjectURL(silentUrl);
+  }
+}
+
 async function startMeeting() {
+  if (state.starting || state.meetingActive) return;
   const topic = topicInput.value.trim();
   if (!topic) {
     showToast('Tulis topik rapat terlebih dahulu.');
@@ -601,7 +719,12 @@ async function startMeeting() {
     showToast('Browser ini tidak mendukung akses mikrofon. Buka melalui HTTPS di Chrome atau Edge.');
     return;
   }
+  state.starting = true;
+  startButton.disabled = true;
   try {
+    clearTimeout(manualPauseTimer);
+    manualPauseTimer = null;
+    await unlockAudioOutput();
     await prepareEngines();
     state.topic = topic;
     state.language = languageSelect.value;
@@ -613,6 +736,7 @@ async function startMeeting() {
     $('#agendaText').textContent = topic;
     renderTranscript();
     await startVad();
+    state.starting = false;
     startButton.disabled = true;
     stopButton.disabled = false;
     interruptButton.disabled = false;
@@ -628,6 +752,14 @@ async function startMeeting() {
   } catch (error) {
     console.error(error);
     state.meetingActive = false;
+    state.starting = false;
+    clearTimeout(manualPauseTimer);
+    manualPauseTimer = null;
+    if (state.vad) {
+      try { state.vad.pause?.(); } catch { /* Ignore microphone cleanup errors. */ }
+      state.vad = null;
+    }
+    showToast(`Rapat gagal dimulai: ${error.message}`);
     startButton.disabled = false;
     stopButton.disabled = true;
     interruptButton.disabled = true;
@@ -642,16 +774,32 @@ function stopMeeting() {
   state.epoch++;
   state.userSpeaking = false;
   state.transcribing = false;
+  clearTimeout(manualPauseTimer);
+  manualPauseTimer = null;
   state.worker?.postMessage({ type: 'abort' });
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   if (!audioElement.paused) audioElement.pause();
   audioElement.currentTime = 0;
+  if (state.currentAudioUrl) {
+    URL.revokeObjectURL(state.currentAudioUrl);
+    state.currentAudioUrl = null;
+  }
   if (state.vad) {
     try { state.vad.pause?.(); state.vad.destroy?.(); } catch { /* Ignore microphone cleanup errors. */ }
     state.vad = null;
   }
   setSpeaker(null, false);
   clearInterval(clockTimer);
-  startButton.disabled = false;
+  state.startTime = null;
+  $('#sessionClock').textContent = '00:00';
+  const waitForTurnToFinish = state.loopRunning;
+  startButton.disabled = waitForTurnToFinish;
+  if (waitForTurnToFinish) {
+    (async () => {
+      while (state.loopRunning) await delay(60);
+      if (!state.meetingActive) startButton.disabled = false;
+    })();
+  }
   stopButton.disabled = true;
   interruptButton.disabled = true;
   languageSelect.disabled = false;
@@ -660,6 +808,35 @@ function stopMeeting() {
   setStatus('Rapat dihentikan', 'idle');
   updateStage('Diskusi selesai', 'Kamu dapat memulai rapat baru dengan topik berbeda.');
   showToast('Rapat telah dihentikan.');
+}
+
+function exportTranscript() {
+  if (!state.transcript.length) {
+    showToast('Belum ada catatan rapat untuk diunduh.');
+    return;
+  }
+  const header = [
+    'FOUR VOICE AI — CATATAN RAPAT',
+    `Topik: ${state.topic || topicInput.value.trim() || '-'}`,
+    `Bahasa: ${LANGUAGES[state.language]?.label || 'Indonesia'}`,
+    `Diekspor: ${new Date().toLocaleString()}`,
+    '',
+    '----------------------------------------',
+    ''
+  ];
+  const lines = state.transcript.map((entry) => {
+    const time = entry.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `[${time}] ${entry.speaker}:\n${entry.text}\n`;
+  });
+  const blob = new Blob([[...header, ...lines].join('\n')], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `four-voice-catatan-${new Date().toISOString().slice(0,10)}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
 }
 
 function sendTypedMessage() {
@@ -686,6 +863,7 @@ interruptButton.addEventListener('click', () => {
   showToast('AI dihentikan. Silakan bicara melalui mikrofon.');
 });
 sendButton.addEventListener('click', sendTypedMessage);
+$('#exportTranscript').addEventListener('click', exportTranscript);
 messageInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') sendTypedMessage();
 });
@@ -693,5 +871,5 @@ $('#textToggle').addEventListener('click', () => setTranscriptVisible(!state.tex
 languageSelect.addEventListener('change', () => { state.language = languageSelect.value; });
 
 setTranscriptVisible(true);
-setStatus('Siap memulai · Model belum dimuat', 'idle');
+setStatus('Siap memulai · Model akan dimuat saat rapat pertama', 'idle');
 $('#textToggle').classList.add('is-active');

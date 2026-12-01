@@ -2,6 +2,11 @@ import { env, pipeline } from '@huggingface/transformers';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
+try {
+  env.backends.onnx.wasm.numThreads = 1;
+} catch {
+  // Keep Transformers.js defaults when this runtime does not expose the setting.
+}
 
 let whisper = null;
 let generator = null;
@@ -89,7 +94,9 @@ self.onmessage = async (event) => {
       ];
       const output = await generator(chat, {
         max_new_tokens: message.maxTokens || 105,
-        temperature: 0.82,
+        temperature: 0.78,
+        top_p: 0.9,
+        repetition_penalty: 1.12,
         do_sample: true,
         return_full_text: false,
         signal: abortController.signal
@@ -99,7 +106,11 @@ self.onmessage = async (event) => {
       let text = '';
       if (typeof generated === 'string') text = generated;
       else if (Array.isArray(generated)) text = generated.at(-1)?.content || '';
-      self.postMessage({ type: 'generated', id: message.id, text: String(text).trim() });
+      text = String(text)
+        .replace(/<\|[^|]+\|>/g, '')
+        .replace(/^assistant\s*/i, '')
+        .trim();
+      self.postMessage({ type: 'generated', id: message.id, text });
       abortController = null;
     }
   } catch (error) {
