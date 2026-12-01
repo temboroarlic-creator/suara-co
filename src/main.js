@@ -1,7 +1,7 @@
 import './style.css';
 import brandLogo from './assets/four-voice-logo.svg';
 import { MicVAD } from '@ricky0123/vad-web';
-import * as ort from 'onnxruntime-web/experimental';
+import * as ort from 'onnxruntime-web';
 import { configureOrt, loadSupertonic, loadSupertonicWasm, loadVoiceStyle, wavBlob } from './supertonic.js';
 
 configureOrt(ort);
